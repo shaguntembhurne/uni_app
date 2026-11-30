@@ -47,6 +47,20 @@ services:
     volumes:
       - mlflow-data:/mlflow
 
+  mcp:
+    build: ./mcp_data_gov_in
+    container_name: data-gov-mcp
+    restart: unless-stopped
+    env_file:
+      - ./mcp_data_gov_in/.env
+    environment:
+      MCP_TRANSPORT: streamable-http
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ${HOME}/mcp_data_gov_in/data:/app/data
+      - ${HOME}/mcp_data_gov_in/models:/app/models
+
 volumes:
   open-webui-data:
   mlflow-data:

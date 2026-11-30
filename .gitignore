@@ -1,0 +1,9 @@
+
+# MCP assets and credentials
+mcp_data_gov_in/data/
+mcp_data_gov_in/models/
+mcp_data_gov_in/.venv/
+.env
+.env.*
+.DS_Store
+__pycache__/
