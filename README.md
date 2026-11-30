@@ -1,33 +1,130 @@
 # University Project — MCP-Based AI Application
 
-## Description
+## 1. Project Overview
 
-A domain-restricted AI application developed as a university project, designed exclusively for interacting with the data.gov.in MCP server.
+A domain-restricted AI application developed as a university project, exclusively for interacting with the data.gov.in MCP server.
 
-NVIDIA Nemotron handles content safety and topic control, ensuring that only MCP-related queries are forwarded to Gemma.
+NeMo Guardrails uses NVIDIA Nemotron for content safety and topic control. Approved queries are forwarded to Gemma for inference and MCP tool execution.
 
-## Model Deployment
+## 2. Architecture
 
-| Model | Port | Purpose |
-|---|---|---|
-| Gemma | `8890` | Main LLM |
-| NVIDIA Nemotron | `8891` | Content safety and topic control |
+```text
+User / Promptfoo
+       |
+       v
+Open WebUI (8080) --------> Pipelines (9099)
+       |                           |
+       v                           v
+NeMo Guardrails              MLflow (5000)
+       |
+       +--> Nemotron (8891)
+       |    Content Safety
+       |    Topic Control
+       |
+       v
+Gemma (8890)
+       |
+       v
+data.gov.in MCP Server
+       |
+       v
+Final Response
+```
 
-## MCP Server — data.gov.in
+- **MLflow:** Observability, evaluation, prompt management and experiment tracking.
+- **Promptfoo:** Red teaming, security testing and regression testing.
 
-Provides intelligent access to Indian government datasets through:
+## 3. Services & Configuration
 
-- Semantic search using all-MiniLM-L6-v2 and FAISS.
-- Multi-query dataset discovery.
-- Dataset inspection, retrieval and filtering.
-- Automatic pagination up to 100,000 records.
-- Multi-dataset analysis.
+| Service | Port | GPU | Runtime |
+|---|---|---|---|
+| Open WebUI | 8080 | CPU | Python / Node.js |
+| Gemma | 8890 | GPU 2 | llama.cpp |
+| Nemotron | 8891 | GPU 0 | Ollama |
+| MLflow | 5000 | CPU | Python |
+| MCP Server | 8000* | CPU | FastMCP |
+| Pipelines | 9099* | CPU | Python |
+| Promptfoo UI | 15500* | CPU | Node.js |
 
-**Note:** Semantic search depends on a precomputed metadata registry. Newly published datasets that are not reflected in the registry can still be accessed directly using their resource IDs.
+*Default/planned ports; verify actual configuration.*
 
-## Docker Setup
+**Server:** Tyrone
 
-### Gemma — Port 8890 | GPU 2
+**Repository:** https://github.com/shaguntembhurne/uni_app
+
+### Model Details
+
+| Model | Configuration |
+|---|---|
+| Gemma | Gemma 4 12B QAT Q4_K_XL |
+| Nemotron | Content Safety Reasoning 4B Q4_K_M |
+| Gemma context | 40960 tokens |
+| Nemotron context | 4096 tokens |
+| Nemotron keep-alive | Unlimited |
+| Nemotron Flash Attention | Enabled |
+
+### Model Storage
+
+```text
+Gemma:    /home/adwait/models/gemma4-12B/
+Nemotron: $HOME/models/ollama/
+```
+
+Model weights are mounted into containers, not included in Docker images.
+
+## 4. Project Structure
+
+```text
+owui/
+├── README.md
+├── docker-compose.yml
+├── open-webui/
+│   ├── Dockerfile
+│   ├── backend/
+│   └── src/
+└── sh_files/
+    ├── Dockerfile.gemma
+    ├── Dockerfile.nemotron
+    ├── Dockerfile.mlflow
+    ├── start_gemma.sh
+    └── start_nemotron.sh
+```
+
+The shell scripts are retained for non-Docker model deployment.
+
+## 5. Quick Start — Docker Compose
+
+Requires Docker, Docker Compose and NVIDIA Container Toolkit.
+
+Stop existing conflicting services before launching.
+
+```bash
+cd ~/owui
+
+docker compose config
+docker compose up -d --build
+```
+
+Starts Gemma, Nemotron, Open WebUI and MLflow using their respective Dockerfiles.
+
+```bash
+docker compose ps                        # Status
+docker compose logs -f                   # All logs
+docker compose logs -f gemma             # Individual logs
+docker compose stop                      # Stop all
+docker compose start                     # Start all
+docker compose down                      # Remove containers
+docker compose restart nemotron          # Restart service
+docker compose up -d --build nemotron    # Rebuild service
+```
+
+MCP, Pipelines and Promptfoo are managed separately until added to Compose.
+
+## 6. Manual Docker Deployment
+
+Use these commands if running services individually instead of Docker Compose. Do not use both deployment methods simultaneously.
+
+### Gemma — 8890 | GPU 2
 
 ```bash
 cd ~/owui/sh_files
@@ -41,11 +138,9 @@ docker run -d \
   -p 127.0.0.1:8890:8890 \
   -v /home/adwait/models/gemma4-12B:/models:ro \
   gemma-server
-
-docker logs -f gemma
 ```
 
-### Nemotron — Port 8891 | GPU 0
+### Nemotron — 8891 | GPU 0
 
 ```bash
 cd ~/owui/sh_files
@@ -59,19 +154,9 @@ docker run -d \
   -p 127.0.0.1:8891:8891 \
   -v "$HOME/models/ollama:/models" \
   nemotron-server
-
-docker logs -f nemotron
 ```
 
-**Preload model:**
-
-```bash
-curl -fsS http://127.0.0.1:8891/api/generate \
-  -H "Content-Type: application/json" \
-  -d '{"model":"hf.co/klnstpr/Nemotron-Content-Safety-Reasoning-4B-Q4_K_M-GGUF:Q4_K_M","keep_alive":-1,"stream":false}'
-```
-
-### Open WebUI — Port 8080
+### Open WebUI — 8080
 
 ```bash
 cd ~/owui/open-webui
@@ -84,31 +169,43 @@ docker run -d \
   --network host \
   -v open-webui-data:/app/backend/data \
   uni-open-webui
-
-docker logs -f open-webui
 ```
 
-### Common Commands
+### MLflow — 5000
 
 ```bash
-docker images                    # Built images
-docker ps                        # Running containers
-docker ps -a                     # All containers
-docker logs -f <name>             # Live logs
-docker start <name>               # Start
-docker stop <name>                # Stop
-docker restart <name>             # Restart
-docker rm <name>                  # Remove stopped container
-docker stats                     # Resource usage
-watch -n 1 nvidia-smi             # GPU monitoring
+cd ~/owui/sh_files
+
+docker build -f Dockerfile.mlflow -t mlflow-server .
+
+docker run -d \
+  --name mlflow \
+  --restart unless-stopped \
+  -p 127.0.0.1:5000:5000 \
+  -v mlflow-data:/mlflow \
+  mlflow-server
 ```
 
-### Start / Stop All
+## 7. Nemotron Preloading
+
+Run after Nemotron starts or restarts to avoid cold-start latency.
 
 ```bash
-docker start gemma nemotron open-webui
-docker stop gemma nemotron open-webui
+curl -fsS http://127.0.0.1:8891/api/generate \
+  -H "Content-Type: application/json" \
+  -d '{"model":"hf.co/klnstpr/Nemotron-Content-Safety-Reasoning-4B-Q4_K_M-GGUF:Q4_K_M","keep_alive":-1,"stream":false}'
 ```
+
+## 8. Endpoints & Health Checks
+
+### Endpoints
+
+| Service | URL |
+|---|---|
+| Open WebUI | http://127.0.0.1:8080 |
+| Gemma API | http://127.0.0.1:8890/v1 |
+| Nemotron API | http://127.0.0.1:8891/v1 |
+| MLflow Tracking URI | http://127.0.0.1:5000 |
 
 ### Health Checks
 
@@ -116,14 +213,110 @@ docker stop gemma nemotron open-webui
 curl http://127.0.0.1:8890/health
 curl http://127.0.0.1:8891/api/tags
 curl http://127.0.0.1:8080/health
+curl http://127.0.0.1:5000/health
 ```
 
-### Notes
+## 9. MCP Server — data.gov.in
 
-- Build and run once; use start/stop afterwards.
-- Ctrl+C exits logs without stopping containers.
-- Change `device=0` to select another GPU when recreating a container.
-- Stop existing services before launching Docker.
-- Mount existing Open WebUI data if retaining previous Functions and settings; otherwise the new volume starts fresh.
-- Preload Nemotron after restarting.
-- Rebuild and recreate containers after code or Dockerfile changes.
+Provides intelligent access to Indian government datasets.
+
+- Semantic search using all-MiniLM-L6-v2 and FAISS.
+- Multi-query dataset discovery.
+- Dataset inspection, retrieval and filtering.
+- Automatic pagination up to 100,000 records.
+- Multi-dataset analysis.
+
+**Workflow:** Search → Inspect → Download/Filter → Analyze.
+
+**Note:** Semantic search depends on a precomputed metadata registry. New datasets missing from the registry can still be accessed using their resource IDs.
+
+## 10. LLMOps & Security Testing
+
+| Tool | Purpose |
+|---|---|
+| MLflow | Observability, evaluation, prompt management, experiment tracking |
+| Open WebUI Pipelines | Connect Open WebUI to MLflow |
+| Promptfoo | Red teaming, jailbreak testing, guardrail evaluation |
+| NeMo Guardrails | Content safety and topic-control enforcement |
+
+Promptfoo must target the guarded Open WebUI application, not Gemma directly.
+
+Detailed guardrail traces, MCP tool traces and Promptfoo result logging require additional instrumentation.
+
+## 11. Development & Deployment Workflow
+
+**MacBook — Development:**
+
+```bash
+cd ~/owui
+
+git add -A
+git commit -m "Describe changes"
+git push origin main
+```
+
+**Tyrone — Deployment:**
+
+```bash
+cd ~/owui
+
+git pull origin main
+docker compose up -d --build
+```
+
+Rebuild only a modified service:
+
+```bash
+docker compose up -d --build nemotron
+```
+
+Open WebUI Functions created in the Admin Panel are stored in its database, not automatically tracked by Git.
+
+## 12. Docker Command Reference
+
+```bash
+docker images                    # List images
+docker ps                        # Running containers
+docker ps -a                     # All containers
+docker logs -f <name>             # Live logs
+docker logs --tail 50 <name>      # Recent logs
+docker start <name>               # Start
+docker stop <name>                # Stop
+docker restart <name>             # Restart
+docker rm <name>                  # Remove stopped container
+docker stats                     # Resource monitoring
+nvidia-smi                       # GPU status
+watch -n 1 nvidia-smi             # Live GPU monitoring
+ss -lntp                         # Occupied ports
+```
+
+**Ctrl+C exits live logs without stopping containers.**
+
+## 13. Configuration & Troubleshooting
+
+| Issue | Solution |
+|---|---|
+| Port occupied | Change host port and update API connection |
+| Change GPU | Change GPU device ID and recreate container |
+| Dockerfile modified | Rebuild image and recreate container |
+| Model slow after restart | Preload Nemotron |
+| Cannot access localhost models | Verify Open WebUI host networking |
+| Missing Open WebUI Functions | Restore existing database/data volume |
+| Container not running | Check `docker ps -a` and logs |
+
+### Persistent Storage
+
+- `open-webui-data`: Open WebUI accounts, chats, Functions and settings.
+- `mlflow-data`: MLflow database, experiments and artifacts.
+- Model directories: Existing model weights.
+
+When migrating from standalone Docker to Compose, reuse existing volumes to preserve data. Compose may otherwise create project-prefixed volumes.
+
+Never delete data volumes unless intentionally resetting the application. Back up existing Open WebUI data before migration.
+
+### Reminders
+
+- Build images once; start/stop containers afterwards.
+- No tmux required for Docker containers.
+- Keep API keys and credentials out of Git.
+- Do not terminate other users' processes on Tyrone.
