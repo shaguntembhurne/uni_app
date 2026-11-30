@@ -1,0 +1,22 @@
+FROM ghcr.io/ggml-org/llama.cpp:server-cuda
+
+WORKDIR /app
+
+EXPOSE 8890
+
+ENTRYPOINT ["/app/llama-server"]
+
+CMD ["--model", "/models/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf", \
+     "--alias", "gemma-4-12b", \
+     "--no-mmproj", \
+     "--n-gpu-layers", "99", \
+     "--ctx-size", "40960", \
+     "--parallel", "1", \
+     "--cache-type-k", "q8_0", \
+     "--cache-type-v", "q8_0", \
+     "--flash-attn", "auto", \
+     "--batch-size", "512", \
+     "--ubatch-size", "128", \
+     "--jinja", \
+     "--host", "0.0.0.0", \
+     "--port", "8890"]
