@@ -230,6 +230,26 @@ Provides intelligent access to Indian government datasets.
 
 **Note:** Semantic search depends on a precomputed metadata registry. New datasets missing from the registry can still be accessed using their resource IDs.
 
+Uses the existing Dockerfile inside mcp_data_gov_in/.
+
+Configuration: Set DATA_GOV_API_KEY in mcp_data_gov_in/.env.
+
+Build and launch:
+
+cd ~/owui
+
+docker compose up -d --build mcp
+docker compose logs -f mcp
+
+Endpoint: http://127.0.0.1:8000/mcp
+
+Service management:
+
+docker compose start mcp
+docker compose stop mcp
+docker compose restart mcp
+
+
 ## 10. LLMOps & Security Testing
 
 | Tool | Purpose |
