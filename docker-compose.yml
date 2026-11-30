@@ -58,8 +58,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
-      - ${HOME}/mcp_data_gov_in/data:/app/data
-      - ${HOME}/mcp_data_gov_in/models:/app/models
+      - ./mcp_data_gov_in/data:/app/data
+      - ./mcp_data_gov_in/models:/app/models
 
 volumes:
   open-webui-data:
