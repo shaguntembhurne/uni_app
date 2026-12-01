@@ -340,3 +340,63 @@ Never delete data volumes unless intentionally resetting the application. Back u
 - No tmux required for Docker containers.
 - Keep API keys and credentials out of Git.
 - Do not terminate other users' processes on Tyrone.
+
+## Non-Docker Deployment (tmux)
+
+**Current deployment method:** Docker access is restricted on Tyrone. All services run independently through tmux using `start_all.sh`.
+
+### Services & Ports
+
+| Service | Port | GPU | tmux Session |
+|---|---|---|---|
+| Gemma | 8890 | 2 | gemma |
+| Nemotron | 8891 | 2 | nemotron |
+| Open WebUI Backend | 8080 | CPU | owui_backend |
+| Open WebUI Frontend | 5173 | CPU | owui_frontend |
+| MLflow | 5000 | CPU | mlflow |
+| MCP | 8000 | CPU | mcp |
+
+### Launch All Services
+
+```bash
+cd ~/uni_app
+bash start_all.sh
+```
+
+### Management
+
+```bash
+tmux ls                         # List sessions
+tmux attach -t gemma             # View logs
+tmux kill-session -t gemma       # Stop specific service
+nvidia-smi                      # GPU usage
+ss -lntp                        # Active ports
+```
+
+Detach from tmux: `Ctrl+B`, then `D`.
+
+### Endpoints
+
+- Open WebUI: `http://127.0.0.1:5173`
+- Backend: `http://127.0.0.1:8080`
+- Gemma: `http://127.0.0.1:8890/v1`
+- Nemotron: `http://127.0.0.1:8891/v1`
+- MLflow: `http://127.0.0.1:5000`
+- MCP: `http://127.0.0.1:8000/mcp`
+
+### Persistent Storage
+
+- Open WebUI: `~/.local/share/uni-app/open-webui-data/`
+- MLflow: `~/.local/share/uni-app/mlflow/`
+- MCP assets: `~/uni_app/mcp_data_gov_in/data/`
+
+### Deployment Differences
+
+| Configuration | tmux | Docker |
+|---|---|---|
+| Launch | `bash start_all.sh` | `docker compose up -d --build` |
+| Open WebUI access | Port 5173 | Port 8080 |
+| Frontend and backend | Separate processes | Single container |
+| Logs | `tmux attach -t <name>` | `docker compose logs -f` |
+
+**Do not run both deployment methods simultaneously because their ports will conflict.**
