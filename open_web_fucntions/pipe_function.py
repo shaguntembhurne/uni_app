@@ -90,9 +90,17 @@ class Pipe:
 
         response = result["content"].strip()
 
-        # Return predefined dialogue response.
-        if response != "__FORWARD_TO_GEMMA__":
+        # Remove internal reasoning from the dialogue response.
+        if "</think>" in response:
+            response = response.split("</think>")[-1].strip()
+
+        # Normalize the forwarding signal.
+        response = response.strip("_").strip()
+
+        if response != "FORWARD_TO_GEMMA":
             return response
+
+        print("[Dialogue] Forwarding request to Gemma")
 
         # Otherwise, continue with Gemma.
         payload = body.copy()
