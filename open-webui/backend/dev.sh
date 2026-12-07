@@ -11,7 +11,7 @@ export ENABLE_OTEL_LOGS=false
 export OTEL_SERVICE_NAME=open-webui
 export OTEL_OTLP_SPAN_EXPORTER=http
 export OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:5000/v1/traces"
-export OTEL_EXPORTER_OTLP_HEADERS="x-mlflow-experiment-id=1"
+export OTEL_EXPORTER_OTLP_HEADERS="x-mlflow-experiment-id=3"
 
 PORT="${PORT:-8080}"
 
