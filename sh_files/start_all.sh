@@ -86,13 +86,13 @@ launch owui_frontend "$ROOT/open-webui" 5173 '
     npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 '
 
-# LANGFUSE — 3000
+# LANGFUSE — 5000
 mkdir -p "$STATE/langfuse"
 
-launch langfuse "$STATE/langfuse" 3000 '
+launch langfuse "$STATE/langfuse" 5000 '
     export CUDA_VISIBLE_DEVICES=""
 
-    uvx langfuse-lite serve
+    uvx langfuse-lite serve --port 5000
 '
 
 # MCP — 8000
