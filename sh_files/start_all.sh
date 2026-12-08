@@ -86,16 +86,13 @@ launch owui_frontend "$ROOT/open-webui" 5173 '
     npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
 '
 
-# MLFLOW — 5000
-launch mlflow "$STATE/mlflow" 5000 '
+# LANGFUSE — 3000
+mkdir -p "$STATE/langfuse"
+
+launch langfuse "$STATE/langfuse" 3000 '
     export CUDA_VISIBLE_DEVICES=""
 
-    uv tool run --from mlflow==3.7.0 --with "sqlalchemy>=2.0,<2.1" mlflow server \
-        --host 127.0.0.1 \
-        --port 5000 \
-        --backend-store-uri sqlite:///mlflow.db \
-        --serve-artifacts \
-        --artifacts-destination ./artifacts
+    uvx langfuse-lite serve
 '
 
 # MCP — 8000

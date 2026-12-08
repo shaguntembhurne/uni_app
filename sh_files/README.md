@@ -1,0 +1,1 @@
+npx -y langfuse-lite serve
