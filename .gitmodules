@@ -1,3 +1,6 @@
 [submodule "langfuse"]
 	path = langfuse
 	url = https://github.com/langfuse/langfuse.git
+[submodule "open-webui"]
+	path = open-webui
+	url = https://github.com/open-webui/open-webui.git
