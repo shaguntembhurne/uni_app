@@ -1,0 +1,85 @@
+# The worker containers are always up when profile gpu is enabled.
+# Ray creates and destroys inference replicas, not these containers.
+x-gemma-common: &gemma-common
+  image: uni-gemma-ray:2.60.0-vllm0.29.0
+  profiles: [gpu]
+  restart: unless-stopped
+  shm_size: "${GEMMA_SHM_SIZE:-4g}"
+  volumes:
+    - gemma-cache:/root/.cache/huggingface
+  environment: &gemma-env
+    HF_HOME: /root/.cache/huggingface
+    HF_TOKEN: "${HF_TOKEN:-}"
+    RAY_USAGE_STATS_ENABLED: "0"
+    # CDI supplies the actual devices, not the legacy NVIDIA hook.
+    NVIDIA_VISIBLE_DEVICES: void
+    NVIDIA_DRIVER_CAPABILITIES: compute,utility
+
+x-gemma-worker: &gemma-worker
+  <<: *gemma-common
+  pull_policy: never
+  depends_on:
+    gemma:
+      condition: service_healthy
+  environment:
+    <<: *gemma-env
+    CUDA_VISIBLE_DEVICES: "0"
+  security_opt:
+    - label=disable
+  command:
+    - /bin/bash
+    - -ec
+    - |
+      python3 -c 'import torch; assert torch.cuda.device_count() == 1, "Expected exactly one CUDA device"; print(torch.cuda.get_device_name(0))'
+      exec ray start --address=gemma:6379 --num-gpus=1 --num-cpus=${GEMMA_WORKER_CPUS:-4} --block
+
+services:
+  gemma:
+    <<: *gemma-common
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VLLM_IMAGE: "${GEMMA_VLLM_IMAGE:-vllm/vllm-openai:v0.29.0-cu129}"
+    pull_policy: build
+    environment:
+      <<: *gemma-env
+      CUDA_VISIBLE_DEVICES: ""
+    ports:
+      - "${GEMMA_BIND_ADDRESS:-127.0.0.1}:${GEMMA_PORT:-8890}:8890"
+    command:
+      - /bin/bash
+      - -ec
+      - |
+        ray start --head --port=6379 --num-gpus=0 --num-cpus=${GEMMA_HEAD_CPUS:-4} --dashboard-host=127.0.0.1
+        exec serve run /opt/gemma/serve.yaml
+    healthcheck:
+      # Ray cluster readiness, NOT model/API readiness.
+      test: ["CMD", "ray", "status", "--address=127.0.0.1:6379"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  gemma-worker-1:
+    <<: *gemma-worker
+    devices:
+      - "${GEMMA_MIG_1:-nvidia.com/gpu=MIG-REPLACE-1}"
+
+  gemma-worker-2:
+    <<: *gemma-worker
+    devices:
+      - "${GEMMA_MIG_2:-nvidia.com/gpu=MIG-REPLACE-2}"
+
+  gemma-worker-3:
+    <<: *gemma-worker
+    devices:
+      - "${GEMMA_MIG_3:-nvidia.com/gpu=MIG-REPLACE-3}"
+
+  gemma-worker-4:
+    <<: *gemma-worker
+    devices:
+      - "${GEMMA_MIG_4:-nvidia.com/gpu=MIG-REPLACE-4}"
+
+volumes:
+  gemma-cache:

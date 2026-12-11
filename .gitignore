@@ -3,5 +3,15 @@
 mcp_data_gov_in/data/
 .env
 .env.*
+!.env.example
 .DS_Store
 __pycache__/
+**/.cache/
+/models/
+*.safetensors
+*.gguf
+*.bin
+*.pt
+*.pth
+*.py[cod]
+*.log

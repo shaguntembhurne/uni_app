@@ -1,0 +1,44 @@
+services:
+  nemotron:
+    image: vllm/vllm-openai:v0.20.0
+    container_name: nemotron
+    restart: unless-stopped
+
+    profiles:
+      - gpu
+
+    ports:
+      - "${NEMOTRON_BIND_ADDRESS:-127.0.0.1}:${NEMOTRON_PORT:-8891}:8891"
+
+    volumes:
+      - nemotron-cache:/root/.cache/huggingface
+
+    ipc: host
+
+    devices:
+      - "${NEMOTRON_DEVICE:-nvidia.com/gpu=0}"
+
+    environment:
+      HF_HOME: /root/.cache/huggingface
+      HF_TOKEN: "${HF_TOKEN:-}"
+      NVIDIA_VISIBLE_DEVICES: void
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+
+    command:
+      - --model
+      - nvidia/Nemotron-3.5-Content-Safety
+      - --served-model-name
+      - nemotron
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8891"
+      - --dtype
+      - bfloat16
+      - --max-model-len
+      - "${NEMOTRON_CONTEXT:-4096}"
+      - --gpu-memory-utilization
+      - "${NEMOTRON_GPU_MEMORY:-0.85}"
+
+volumes:
+  nemotron-cache:

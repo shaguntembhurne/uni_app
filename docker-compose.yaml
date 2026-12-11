@@ -1,0 +1,13 @@
+include:
+  - ./langfuse/docker-compose.yml
+  - ./open-webui/docker-compose.yaml
+  - ./nemotron/docker-compose.yaml
+  - ./gemma/docker-compose.yaml
+
+services:
+  mcp:
+    build: ./mcp_data_gov_in
+    container_name: mcp_container
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
