@@ -1,0 +1,117 @@
+# Include from the repository's root Compose file. Enable only profile t4.
+x-t4-gemma: &t4-gemma
+  image: localhost/uni-gemma-ray-t4:2.60.0-vllm0.29.0
+  profiles: [t4]
+  restart: unless-stopped
+  shm_size: "${GEMMA_SHM_SIZE:-4g}"
+  volumes:
+    - t4-gemma-cache:/root/.cache/huggingface
+  environment: &t4-gemma-env
+    HF_HOME: /root/.cache/huggingface
+    HF_TOKEN: "${HF_TOKEN:-}"
+    RAY_USAGE_STATS_ENABLED: "0"
+    NVIDIA_VISIBLE_DEVICES: void
+    NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    VLLM_USE_FLASHINFER_SAMPLER: "0"
+
+x-t4-worker: &t4-worker
+  <<: *t4-gemma
+  pull_policy: never
+  depends_on:
+    t4-gemma:
+      condition: service_started
+  environment:
+    <<: *t4-gemma-env
+    CUDA_VISIBLE_DEVICES: "0"
+  security_opt:
+    - label=disable
+  command:
+    - /bin/bash
+    - -ec
+    - |
+      python3 -c 'import torch; assert torch.cuda.device_count() == 1, "Expected exactly one CUDA device"; assert torch.cuda.get_device_capability(0) == (7, 5), "Expected a Turing GPU"; print(torch.cuda.get_device_name(0))'
+      until ray status --address=t4-gemma:6379 >/dev/null 2>&1; do sleep 3; done
+      exec ray start --address=t4-gemma:6379 --num-gpus=1 --num-cpus=${GEMMA_WORKER_CPUS:-4} --block
+
+services:
+  t4-gemma:
+    <<: *t4-gemma
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VLLM_IMAGE: "${GEMMA_VLLM_IMAGE:-vllm/vllm-openai:v0.29.0-cu129}"
+    pull_policy: never
+    environment:
+      <<: *t4-gemma-env
+      CUDA_VISIBLE_DEVICES: ""
+    networks:
+      default:
+        aliases: [gemma]
+    ports:
+      - "${GEMMA_BIND_ADDRESS:-127.0.0.1}:${GEMMA_PORT:-8890}:8890"
+    command:
+      - /bin/bash
+      - -ec
+      - |
+        ray start --head --port=6379 --num-gpus=0 --num-cpus=${GEMMA_HEAD_CPUS:-4} --dashboard-host=127.0.0.1
+        exec serve run /opt/gemma/serve.yaml
+    healthcheck:
+      # Diagnostic only: workers do not depend on Podman's healthcheck timer.
+      test: [CMD, ray, status, "--address=127.0.0.1:6379"]
+      interval: 10s
+      timeout: 10s
+      retries: 12
+      start_period: 20s
+
+  t4-gemma-worker-1:
+    <<: *t4-worker
+    devices:
+      - "${T4_GEMMA_GPU_1:-nvidia.com/gpu=1}"
+
+  t4-gemma-worker-2:
+    <<: *t4-worker
+    devices:
+      - "${T4_GEMMA_GPU_2:-nvidia.com/gpu=2}"
+
+  t4-nemotron:
+    image: "${T4_LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda12-b12282}"
+    profiles: [t4]
+    restart: unless-stopped
+    ports:
+      - "${NEMOTRON_BIND_ADDRESS:-127.0.0.1}:${NEMOTRON_PORT:-8891}:8891"
+    networks:
+      default:
+        aliases: [nemotron]
+    volumes:
+      - t4-nemotron-cache:/models
+    devices:
+      - "${T4_NEMOTRON_GPU:-nvidia.com/gpu=0}"
+    security_opt:
+      - label=disable
+    environment:
+      HF_TOKEN: "${HF_TOKEN:-}"
+      LLAMA_CACHE: /models
+      NVIDIA_VISIBLE_DEVICES: void
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    command:
+      - --hf-repo
+      - "${T4_NEMOTRON_REPO:-mradermacher/Nemotron-3.5-Content-Safety-GGUF:Q4_K_M}"
+      - --alias
+      - nemotron
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8891"
+      - --ctx-size
+      - "${NEMOTRON_CONTEXT:-4096}"
+      - --parallel
+      - "1"
+      - --n-gpu-layers
+      - "99"
+      - --jinja
+      - --no-mmproj
+
+volumes:
+  t4-gemma-cache:
+  t4-nemotron-cache:

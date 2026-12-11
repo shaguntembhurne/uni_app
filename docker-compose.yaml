@@ -3,6 +3,7 @@ include:
   - ./open-webui/docker-compose.yaml
   - ./nemotron/docker-compose.yaml
   - ./gemma/docker-compose.yaml
+  - t4/docker-compose.yaml
 
 services:
   mcp:

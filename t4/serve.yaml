@@ -1,0 +1,38 @@
+proxy_location: HeadOnly
+http_options:
+  host: 0.0.0.0
+  port: 8890
+applications:
+  - name: gemma
+    route_prefix: /
+    import_path: ray.serve.llm:build_openai_app
+    args:
+      llm_configs:
+        - model_loading_config:
+            model_id: gemma
+            model_source: google/gemma-4-12B-it-qat-w4a16-ct
+          engine_kwargs:
+            tensor_parallel_size: 1
+            pipeline_parallel_size: 1
+            dtype: float16
+            max_model_len: 12288
+            gpu_memory_utilization: 0.90
+            max_num_seqs: 8
+            enable_prefix_caching: true
+            limit_mm_per_prompt:
+              image: 0
+              audio: 0
+              video: 0
+            enable_auto_tool_choice: true
+            tool_call_parser: gemma4
+            reasoning_parser: gemma4
+            chat_template: /opt/gemma/chat_template.jinja
+          deployment_config:
+            max_ongoing_requests: 8
+            autoscaling_config:
+              min_replicas: 1
+              initial_replicas: 1
+              max_replicas: 2
+              target_ongoing_requests: 4
+              upscale_delay_s: 10
+              downscale_delay_s: 300
