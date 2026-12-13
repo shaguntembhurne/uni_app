@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Narrow, opt-in shim for kind v0.33.0's Podman provider.
+# Only the exact test node's creation command receives the CDI device.
+: "${REAL_PODMAN:?}" "${GPU_NODE:?}" "${GPU_UUID:?}"
+if [[ ${1:-} == run && ${2:-} == --name && ${3:-} == "$GPU_NODE" ]]; then
+  shift
+  exec "$REAL_PODMAN" run --device "nvidia.com/gpu=$GPU_UUID" "$@"
+fi
+exec "$REAL_PODMAN" "$@"
