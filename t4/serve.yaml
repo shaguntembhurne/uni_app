@@ -16,7 +16,7 @@ applications:
             pipeline_parallel_size: 1
             dtype: float16
             max_model_len: 12288
-            gpu_memory_utilization: 0.90
+            gpu_memory_utilization: 0.75
             max_num_seqs: 8
             enable_prefix_caching: true
             limit_mm_per_prompt:
