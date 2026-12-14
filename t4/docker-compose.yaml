@@ -11,14 +11,16 @@ services:
     init: true
     shm_size: "${GEMMA_SHM_SIZE:-4g}"
     devices:
+      devices:
       - "${T4_GEMMA_GPU_1:-nvidia.com/gpu=2}"
+      - "${T4_GEMMA_GPU_2:-nvidia.com/gpu=0}"
     security_opt:
       - label=disable
     environment:
       HF_TOKEN: "${HF_TOKEN:-}"
       LLAMA_CACHE: /models
       GEMMA_CONTEXT: "${GEMMA_CONTEXT:-8192}"
-      T4_GEMMA_REPLICAS: "1"
+      T4_GEMMA_REPLICAS: "2"
       NVIDIA_VISIBLE_DEVICES: void
       NVIDIA_DRIVER_CAPABILITIES: compute,utility
       RAY_USAGE_STATS_ENABLED: "0"
