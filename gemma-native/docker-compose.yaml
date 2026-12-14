@@ -1,0 +1,54 @@
+services:
+  gemma:
+    image: "${T4_LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda12-b12282}"
+    restart: unless-stopped
+    init: true
+    security_opt:
+      - label=disable
+    ports:
+      - "${GEMMA_BIND_ADDRESS:-127.0.0.1}:${GEMMA_PORT:-8890}:8890"
+    devices:
+      - "${T4_GEMMA_GPU_1:-nvidia.com/gpu=2}"
+    environment:
+      HF_TOKEN: "${HF_TOKEN:-}"
+      LLAMA_CACHE: /models
+      GEMMA_CONTEXT: "${GEMMA_CONTEXT:-8192}"
+      NVIDIA_VISIBLE_DEVICES: void
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    volumes:
+      - gemma-cache:/models
+    command:
+      - --hf-repo
+      - unsloth/gemma-4-12B-it-qat-GGUF:UD-Q4_K_XL
+      - --hf-file
+      - gemma-4-12B-it-qat-UD-Q4_K_XL.gguf
+      - --alias
+      - gemma
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8890"
+      - --ctx-size
+      - "${GEMMA_CONTEXT:-8192}"
+      - --parallel
+      - "1"
+      - --threads
+      - "4"
+      - --n-gpu-layers
+      - "99"
+      - --cache-type-k
+      - q8_0
+      - --cache-type-v
+      - q8_0
+      - --flash-attn
+      - auto
+      - --batch-size
+      - "512"
+      - --ubatch-size
+      - "128"
+      - --jinja
+      - --no-mmproj
+
+volumes:
+  gemma-cache:
+    name: gemma-comparison-gguf-cache

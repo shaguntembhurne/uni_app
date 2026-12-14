@@ -1,7 +1,0 @@
-# Optional Compose override; use only when a second dedicated GPU is available.
-services:
-  t4-gemma:
-    devices:
-      - "${T4_GEMMA_GPU_2:?Set T4_GEMMA_GPU_2 to a second free GPU}"
-    environment:
-      T4_GEMMA_REPLICAS: "2"
