@@ -7,6 +7,6 @@ RUN uv pip install --system "ray[llm]==2.60.0" "vllm==0.29.0" \
 
 WORKDIR /opt/gemma
 RUN cp /vllm-workspace/examples/tool_chat_template_gemma4.jinja /opt/gemma/chat_template.jinja
-COPY patch_t4.py serve.yaml ./
+COPY patch_t4.py ./
 RUN python3 patch_t4.py
 ENTRYPOINT []
