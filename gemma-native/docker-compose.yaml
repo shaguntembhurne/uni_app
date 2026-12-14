@@ -29,7 +29,7 @@ services:
       - --port
       - "8890"
       - --ctx-size
-      - "${GEMMA_CONTEXT:-8192}"
+      - "12288"
       - --parallel
       - "1"
       - --threads
@@ -41,11 +41,11 @@ services:
       - --cache-type-v
       - q8_0
       - --flash-attn
-      - auto
+      - "on"
       - --batch-size
-      - "512"
+      - "1024"
       - --ubatch-size
-      - "128"
+      - "512"
       - --jinja
       - --no-mmproj
 
