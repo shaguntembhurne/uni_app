@@ -1,0 +1,12 @@
+services:
+  promptfoo:
+    image: ghcr.io/promptfoo/promptfoo:latest
+    container_name: promptfoo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:15500:3000"
+    volumes:
+      - promptfoo_data:/home/promptfoo/.promptfoo
+
+volumes:
+  promptfoo_data:
