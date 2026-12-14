@@ -4,7 +4,9 @@ include:
   - ./nemotron/docker-compose.yaml
   - ./gemma/docker-compose.yaml
   - ./t4/docker-compose.yaml
-  - ./t4/two-gpu.yaml
+  - path:
+    - ./t4/docker-compose.yaml
+    - ./t4/two-gpu.yaml
 
 services:
   mcp:
