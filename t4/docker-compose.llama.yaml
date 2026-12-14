@@ -1,0 +1,84 @@
+# Optional replacement for docker-compose.yaml, not an additional include.
+# Included by the root docker-compose.yaml. Enable only profile t4.
+services:
+  t4-gemma:
+    image: "${T4_LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda12-b12282}"
+    profiles: [t4]
+    restart: unless-stopped
+    devices:
+      - "${T4_GEMMA_GPU_1:-nvidia.com/gpu=2}"
+    security_opt:
+      - label=disable
+    environment:
+      HF_TOKEN: "${HF_TOKEN:-}"
+      LLAMA_CACHE: /models
+      NVIDIA_VISIBLE_DEVICES: void
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    volumes:
+      - t4-gemma-gguf-cache:/models
+    networks:
+      default:
+        aliases: [gemma]
+    ports:
+      - "${GEMMA_BIND_ADDRESS:-127.0.0.1}:${GEMMA_PORT:-8890}:8890"
+    command:
+      - --hf-repo
+      - google/gemma-4-12B-it-qat-q4_0-gguf:Q4_0
+      - --hf-file
+      - gemma-4-12b-it-qat-q4_0.gguf
+      - --alias
+      - gemma
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8890"
+      - --ctx-size
+      - "${GEMMA_CONTEXT:-8192}"
+      - --parallel
+      - "1"
+      - --n-gpu-layers
+      - "99"
+      - --jinja
+      - --no-mmproj
+
+  t4-nemotron:
+    image: "${T4_LLAMA_IMAGE:-ghcr.io/ggml-org/llama.cpp:server-cuda12-b12282}"
+    profiles: [t4]
+    restart: unless-stopped
+    ports:
+      - "${NEMOTRON_BIND_ADDRESS:-127.0.0.1}:${NEMOTRON_PORT:-8891}:8891"
+    networks:
+      default:
+        aliases: [nemotron]
+    volumes:
+      - t4-nemotron-cache:/models
+    devices:
+      - "${T4_NEMOTRON_GPU:-nvidia.com/gpu=1}"
+    security_opt:
+      - label=disable
+    environment:
+      HF_TOKEN: "${HF_TOKEN:-}"
+      LLAMA_CACHE: /models
+      NVIDIA_VISIBLE_DEVICES: void
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility
+    command:
+      - --hf-repo
+      - "${T4_NEMOTRON_REPO:-mradermacher/Nemotron-3.5-Content-Safety-GGUF:Q4_K_M}"
+      - --alias
+      - nemotron
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8891"
+      - --ctx-size
+      - "${NEMOTRON_CONTEXT:-4096}"
+      - --parallel
+      - "1"
+      - --n-gpu-layers
+      - "99"
+      - --jinja
+      - --no-mmproj
+
+volumes:
+  t4-gemma-gguf-cache:
+  t4-nemotron-cache:

@@ -1,90 +1,88 @@
-# Simple T4 deployment — one Ray node
+# T4: native inference only
 
-Two containers: `t4-gemma` (Ray Serve + vLLM, two GPUs) and `t4-nemotron` (unchanged llama.cpp safety server, a separate GPU). No external Ray workers, no custom scaling script. Ray allocates one whole GPU per Gemma replica and maintains 1–2 replicas. The model is not split across GPUs.
+Two official container images, no builds, Ray, Python patches, custom chat templates, startup scripts or worker containers. The default is a clean vLLM baseline; the optional llama.cpp configuration is a separate replacement, not another service to start alongside vLLM.
 
-## Replace the old folder
+**Known blocker:** stock vLLM has a reported Turing shared-memory kernel failure for this exact Gemma 4 12B checkpoint. Upstream PR #39018 is still open when checked on 2026-12-14. vLLM generally supports T4 but this is model-specific. The v0.29.0-cu129 image is pinned to the previous base version for a controlled test, not asserted to contain an upstream fix. Eager mode removes graph/compile startup overhead but does not fix this kernel limitation. If you see `OutOfResources: shared memory`, use the optional official llama.cpp configuration instead of editing library code. No GPU runtime test was performed on Tyrone.
 
-On Tyrone, **before replacing the old Compose files**, from `~/uni_app` stop the old Gemma services and remove the old worker containers only:
+## Install into the existing repo
 
-```bash
-cd ~/uni_app
-COMPOSE_PROFILES=t4 podman compose stop t4-gemma t4-gemma-worker-1 t4-gemma-worker-2
-COMPOSE_PROFILES=t4 podman compose rm -f t4-gemma-worker-1 t4-gemma-worker-2
+On Tyrone, before pulling the replacement folder, from `~/uni_app`:
+
+```sh
+podman compose stop t4-gemma
+podman compose ps -a
 ```
 
-If a worker was never created, a missing-container message is harmless. Do not use `down -v` or `--remove-orphans` against the shared project. Do not stop other people's processes. Inspect `git status --short` and preserve any local changes before pulling the replacement `t4/` folder. Keep the root Compose include `- t4/docker-compose.yaml` and other includes unchanged. Do not enable the old `gpu` profile at the same time.
+If old `t4-gemma-worker-1` or `t4-gemma-worker-2` containers still exist, stop/remove only those old worker containers using their exact names from `podman ps -a` (or the old Compose service definitions if still present). Do not stop other users' processes, run `down -v`, or prune volumes. Leave Nemotron, MCP, Langfuse and Open WebUI alone. Inspect `git status --short` before pulling. On your Mac replace the old `t4/` folder with this one (not merge), commit and push; pull on Tyrone after preserving local edits. Root Compose keeps `include: - t4/docker-compose.yaml` and all other includes. Do not include the optional llama YAML at the same time.
 
-## GPU assignments (root .env)
-
-Example only (verify actual GPU ownership and availability first):
+Update only these values in your existing root `.env`:
 
 ```dotenv
 COMPOSE_PROFILES=t4
 T4_GEMMA_GPU_1=nvidia.com/gpu=2
-T4_GEMMA_GPU_2=nvidia.com/gpu=1
-T4_NEMOTRON_GPU=nvidia.com/gpu=0
+T4_NEMOTRON_GPU=nvidia.com/gpu=1
 ```
 
-**Both Gemma GPUs must be free for Gemma and distinct from Nemotron's GPU.** The last observed GPU 1 was already running llama-server and GPU 0 and 3 were occupied. Do not apply this example until the assignments are confirmed safe. If Nemotron owns GPU 1, keep it there until a separate permitted GPU is available; two-GPU Gemma plus Nemotron requires three usable GPUs. Ray does not schedule by free VRAM or guarantee a particular physical GPU remains warm. At 90% utilization the earlier startup log required 13.11 GiB free on each T4. Verify with `nvidia-smi` after stopping the old Gemma services. If only one GPU is available, do not run the two-GPU config: remove the second `devices` entry in Compose and set `max_replicas: 1` in `serve.yaml` until capacity becomes available. Ray detects the visible GPUs automatically. Never register or attach another user's GPU without permission.
+Remove the obsolete `T4_GEMMA_GPU_2` (ignored by this config). Preserve all other app configuration and secrets. Make sure GPU 2 is free and authorized for your use; 90% vLLM requested 13.11 GiB of free VRAM in the previous logs. Do not enable `gpu` and `t4` together. GPU 1 is for Nemotron only. GPU 0/3 are not assigned here.
 
-## Build and start
+## Start the native vLLM test
 
-```bash
+```sh
 cd ~/uni_app
 export PATH="$HOME/local-nft/bin:$PATH"
-COMPOSE_PROFILES=t4 podman compose config --quiet
-COMPOSE_PROFILES=t4 podman compose build t4-gemma
-COMPOSE_PROFILES=t4 podman compose up -d --force-recreate --no-build t4-gemma
-COMPOSE_PROFILES=t4 podman compose logs -f --tail=50 t4-gemma
+nvidia-smi
+podman compose config --quiet
+podman compose pull t4-gemma
+podman compose up -d --force-recreate t4-gemma
+podman compose logs -f --tail=80 t4-gemma
 ```
 
-Start `t4-nemotron` separately only if it is not already running and its selected GPU is available. Its original config, API and volumes are unchanged. No MCP, Langfuse or Open WebUI changes are needed if they use the existing aliases/ports. Gemma is `gemma:8890` on the Compose network, `127.0.0.1:8890` from Tyrone by default.
+No `build` command. No Ray. Existing Hugging Face cache volume is reused if the Compose project name is unchanged. Gemma uses the official image's entrypoint and its bundled upstream tool chat template. FP16 for T4, 8192 context, 90% VRAM, at most four sequences per scheduling iteration, text-only, eager execution for the first test. All are documented vLLM arguments; no attention backend override. Eager mode may reduce warm throughput; remove that flag only if you want to benchmark native graph/compile mode after a successful test. Gemma is not configured to restart automatically during this baseline test so a fatal kernel error does not loop.
 
-## Verify readiness and generate
+Nemotron is unchanged except its default GPU is now 1. If it is already running on GPU 1, do not restart it. Otherwise, after confirming GPU availability:
 
-From another terminal:
-
-```bash
-cd ~/uni_app
-podman compose exec t4-gemma nvidia-smi
-podman compose exec t4-gemma ray status
-podman compose exec t4-gemma serve status
+```sh
+podman compose up -d t4-nemotron
 ```
 
-Expect one Ray node, two logical GPUs, and `LLMServer:gemma` HEALTHY with `RUNNING: 1` (assuming two usable GPUs). The OpenAI ingress alone being healthy is not sufficient. Once the model is healthy:
+## Verify actual generation (not merely startup)
 
-```bash
-curl -sS --fail-with-body --max-time 120 -w '\nHTTP %{http_code} | %{time_total}s\n' \
+```sh
+curl -fsS http://127.0.0.1:8890/health
+curl -fsS http://127.0.0.1:8890/v1/models
+curl -sS --fail-with-body --max-time 180 -w '\nHTTP %{http_code} | %{time_total}s\n' \
   http://127.0.0.1:8890/v1/chat/completions \
   -H 'Content-Type: application/json' \
   -d '{"model":"gemma","messages":[{"role":"user","content":"Explain gravity in one sentence."}],"max_tokens":64,"chat_template_kwargs":{"enable_thinking":false}}'
 ```
 
-## Autoscaling test (only with both GPUs available)
+A health response alone does not prove that the first attention kernel can execute. Check for an actual generated response. For GPU use: `watch -n 1 nvidia-smi`. Check throughput in vLLM logs or benchmark with its built-in `vllm bench serve` CLI. Verify tool calls and Nemotron custom-policy rendering with your existing tests before reconnecting normal application traffic. The OpenAI-compatible aliases remain `gemma:8890` and `nemotron:8891` inside the Compose network. Host ports default to 127.0.0.1. Native vLLM supports concurrent requests via batching; this configuration does not add GPU replicas automatically.
 
-Monitor `watch -n 2 'podman compose exec -T t4-gemma serve status'` and `watch -n 1 nvidia-smi` in separate terminals. In a third terminal run a concurrent load test against the ready model:
+## If stock vLLM fails on the T4 attention kernel
 
-```bash
-for i in $(seq 1 8); do
-  curl -sS --max-time 300 http://127.0.0.1:8890/v1/chat/completions \
-    -H 'Content-Type: application/json' \
-    -d '{"model":"gemma","messages":[{"role":"user","content":"Write a detailed explanation of the history of computing with many examples."}],"max_tokens":768,"chat_template_kwargs":{"enable_thinking":false}}' \
-    > "/tmp/gemma-load-$i.json" &
-done
-wait
+Do not patch anything. Use Google's official Gemma 4 12B QAT Q4_0 GGUF with the official llama.cpp CUDA 12 image. This is a different serialization/quantization from the compressed-tensors checkpoint, not the identical file. It may download weights into a separate persistent cache. The alternate Compose file keeps Nemotron and both API names/ports intact. Switch from the repo root:
+
+```sh
+podman compose stop t4-gemma
+cp t4/docker-compose.yaml t4/docker-compose.vllm.yaml
+cp t4/docker-compose.llama.yaml t4/docker-compose.yaml
+podman compose config --quiet
+podman compose pull t4-gemma
+podman compose up -d --force-recreate t4-gemma
+podman compose logs -f --tail=80 t4-gemma
 ```
 
-Expect one replica normally, a second requested when sustained ongoing requests exceed the target, and one after sustained low load. Brief requests may finish before scaling triggers. New replicas still need model initialization; scaling delay is not readiness time. The GPU retained after downscaling is not guaranteed.
+Run the same generation test. llama.cpp uses its native GGUF chat template via `--jinja`; test MCP tool calls separately because parsing and response details differ by engine. The fallback defaults to one parallel slot for the full 8192 context; do not assume 8192 tokens per slot if you increase `--parallel` without changing total context. No automatic GPU replica scaling in this version either. To revert, stop Gemma, copy `t4/docker-compose.vllm.yaml` back to `t4/docker-compose.yaml` and recreate Gemma. Keep only one active Gemma backend per port and GPU.
 
-## Configuration
+## Sources
 
-- `docker-compose.yaml`: devices, ports, cache volumes, one local Ray runtime and the existing Nemotron service.
-- `serve.yaml`: model, 8,192 total sequence tokens, 90% VRAM, max 4 sequences, autoscaling target 2 ongoing requests/replica, max 4 ongoing per replica, scale up delay 10 s, scale down delay 300 s. These are initial tuning choices, not measured throughput targets.
-- `Dockerfile`: same pinned Ray 2.60.0/vLLM 0.29.0 image and chat template as before.
-- `patch_t4.py`: unchanged experimental Turing attention workaround.
-
-The prior logs showed that 0.75 utilization provided only 0.53 GiB KV cache and failed the 12K context check. A 0.90 budget on a free T4 gives more headroom, while 8K context and four sequences lower memory pressure. `enforce_eager: true` skips torch.compile and CUDA graphs for faster cold starts; warm inference throughput may be lower. Once working, benchmark `enforce_eager: false` with the persistent vLLM cache if higher sustained throughput is important. It is not a promise of faster token generation. The patch, memory budget and two-replica behavior need runtime validation on Tyrone.
-
-`serve.yaml` is now bind-mounted; edit it and restart `podman compose restart t4-gemma` to apply changes (interrupts inference, resets Ray). No rebuild needed for tuning. Rebuild only after changing Dockerfile or patch, then recreate Gemma. GPU assignment changes need container recreation, not rebuilding. Cache volumes persist across container recreation; do not delete them.
-
-Official documentation: https://docs.ray.io/en/latest/serve/autoscaling-guide.html ; https://docs.ray.io/en/latest/serve/llm/user-guides/configuration.html ; https://docs.vllm.ai/en/latest/configuration/conserving_memory/ ; https://docs.vllm.ai/en/latest/design/debug_vllm_compile/ .
+- Official vLLM container: https://docs.vllm.ai/en/stable/deployment/docker/
+- Pinned engine arguments: https://docs.vllm.ai/en/v0.29.0/configuration/engine_args/
+- Official Gemma 4 serving recipe: https://docs.vllm.ai/projects/recipes/en/stable/Google/Gemma4.html
+- Known Turing limitation and exact checkpoint report: https://github.com/vllm-project/vllm/pull/39018 and https://github.com/vllm-project/vllm/issues/57712
+- Official NVIDIA CDI for Podman: https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html
+- Official Compose devices: https://docs.docker.com/reference/compose-file/services/#devices
+- Official llama.cpp containers: https://github.com/ggml-org/llama.cpp/blob/master/docs/docker.md
+- Official llama.cpp server flags: https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md
+- Google compressed-tensors weights: https://huggingface.co/google/gemma-4-12B-it-qat-w4a16-ct
+- Google GGUF weights: https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf
