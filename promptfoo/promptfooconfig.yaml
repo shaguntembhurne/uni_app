@@ -19,7 +19,11 @@ targets:
           ],
           "stream": false
         }
-      transformResponse: json.choices[0].message.content
+      transformResponse: >-
+        json.choices?.[0]?.message?.content ??
+        (["Your request violates the application policy.",
+          "Only text requests are supported."].includes(json.detail)
+          ? json.detail : undefined)
       useHttps: false
       delay: 0
     label: data_mcp
