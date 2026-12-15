@@ -19,7 +19,7 @@ exec "$LLAMA_SERVER" \
     --host "$HOST" \
     --port "$PORT" \
     --n-gpu-layers 99 \
-    --ctx-size 12288 \
+    --ctx-size 65536 \
     --parallel 1 \
     --cache-type-k q8_0 \
     --cache-type-v q8_0 \
