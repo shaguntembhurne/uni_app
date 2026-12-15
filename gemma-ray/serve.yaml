@@ -1,0 +1,23 @@
+proxy_location: HeadOnly
+http_options:
+  host: 127.0.0.1
+  port: 8890
+
+applications:
+  - name: gemma
+    route_prefix: /
+    import_path: app:app
+    deployments:
+      - name: GemmaReplica
+        ray_actor_options:
+          num_gpus: 1
+          num_cpus: 4
+        max_ongoing_requests: 2
+        autoscaling_config:
+          min_replicas: 1
+          initial_replicas: 1
+          max_replicas: 2
+          target_ongoing_requests: 1
+          upscale_delay_s: 3
+          downscale_delay_s: 300
+        graceful_shutdown_timeout_s: 120
