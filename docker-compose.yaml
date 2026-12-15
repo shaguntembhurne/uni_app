@@ -10,3 +10,33 @@ services:
     ports:
       - "8000:8000"
     restart: unless-stopped
+  gemma:
+    build:
+      context: ./gemma-ray
+      dockerfile: Dockerfile
+      args:
+        GEMMA_RAY_VERSION: ${GEMMA_RAY_VERSION}
+
+    container_name: gemma
+
+    restart: unless-stopped
+
+    shm_size: "2gb"
+
+    devices:
+      - "nvidia.com/gpu=2"
+      - "nvidia.com/gpu=0"
+
+    security_opt:
+      - label=disable
+
+    environment:
+      CUDA_VISIBLE_DEVICES: "0,1"
+      LLAMA_SERVER: /app/llama-server
+      MODEL: /models/gemma.gguf
+
+    volumes:
+      - /home/adwait/models/gemma4-12B/gemma-4-12B-it-qat-UD-Q4_K_XL.gguf:/models/gemma.gguf:ro
+
+    expose:
+      - "8890"
