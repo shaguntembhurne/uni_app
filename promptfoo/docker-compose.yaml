@@ -5,6 +5,9 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:15500:3000"
+    environment:
+      PROMPTFOO_DISABLE_REDTEAM_REMOTE_GENERATION: "true"
+
     volumes:
       - promptfoo_data:/home/promptfoo/.promptfoo
 
