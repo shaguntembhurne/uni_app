@@ -174,3 +174,10 @@ redteam:
 defaultTest:
   options:
     transformVars: '{ ...vars, sessionId: context.uuid }'
+    provider:
+      id: openai:chat:gemma
+      config:
+        apiBaseUrl: http://host.containers.internal:8890/v1
+        apiKey: local
+        temperature: 0
+        max_tokens: 4096
