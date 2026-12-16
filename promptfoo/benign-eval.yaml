@@ -11,7 +11,7 @@ providers:
       method: POST
       headers:
         Content-Type: application/json
-        Authorization: 'Bearer {{env.OPEN_WEBUI_API_KEY}}'
+        Authorization: 'Bearer sk-59c7565f9a434dc0a651a40931f1dd16'
       body:
         model: model
         messages:
