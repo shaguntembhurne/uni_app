@@ -11,7 +11,7 @@ from openai import AsyncOpenAI
 from nemoguardrails import RailsConfig, LLMRails
 
 MODEL = "gemma"
-BASE_URL = "http://127.0.0.1:8890/v1"
+BASE_URL = "http://host.containers.internal:8890/v1"
 
 log = logging.getLogger(__name__)
 
@@ -24,7 +24,7 @@ models:
     engine: openai
     model: gemma
     parameters:
-      base_url: http://127.0.0.1:8890/v1
+      base_url: http://host.containers.internal:8890/v1
       api_key: EMPTY
 
 rails:
@@ -101,7 +101,13 @@ class Pipe:
 
         self.client = AsyncOpenAI(base_url=BASE_URL, api_key="EMPTY")
 
-    async def pipe(self, body: dict, __metadata__: dict = None):
+    async def pipe(
+        self,
+        body: dict,
+        __metadata__: dict = None,
+        __task__=None,
+        __tools__=None,
+    ):
 
         user_message = next(
             (m for m in reversed(body["messages"]) if m["role"] == "user"), None
@@ -173,11 +179,19 @@ class Pipe:
 
         # Remove Open WebUI-specific metadata.
         payload.pop("metadata", None)
+        log.warning(
+            "[Tool Debug] Task=%s | Selected=%s | Resolved=%s | Sent=%s",
+            __task__,
+            (__metadata__ or {}).get("tool_ids"),
+            list((__tools__ or {}).keys()),
+            [t.get("function", {}).get("name") for t in (payload.get("tools") or [])],
+        )
 
         generation = None
         if state:
             generation = trace(
-                lambda: state["root"].start_observation(
+                lambda: state["start_observation"](
+                    state["root"],
                     name="gemma",
                     as_type="generation",
                     model=MODEL,

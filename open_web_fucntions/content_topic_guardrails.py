@@ -3,6 +3,7 @@ title: NeMo Guardrails
 author: uni
 version: 1.4.0
 description: Native NeMo Guardrails integration for data.gov.in
+requirements: torch, transformers, pydantic, nemoguardrails
 """
 
 import asyncio
@@ -349,7 +350,7 @@ def trace_guardrails(
     try:
         root = state["root"]
         level = {"passed": "DEFAULT", "error": "ERROR"}.get(outcome, "WARNING")
-        group = root.start_observation(name="guardrails", as_type="chain", input=text)
+        group = start_observation(root, name="guardrails", as_type="chain", input=text)
         ran = {rail.name: rail for rail in activated}
         summary = {}
 
@@ -410,7 +411,8 @@ def trace_guardrails(
                     )
 
             summary[name] = status
-            group.start_observation(
+            start_observation(
+                group,
                 name=f"rail: {name}",
                 as_type="guardrail",
                 input=(
@@ -441,7 +443,6 @@ def trace_guardrails(
         root.score_trace(
             name="guardrail_result", value=outcome, data_type="CATEGORICAL"
         )
-        root.update_trace(tags=["open-webui", f"guardrail:{outcome}"])
 
         # A blocked turn never reaches outlet, so close the trace here.
         if outcome != "passed":
